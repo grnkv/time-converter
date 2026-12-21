@@ -1,0 +1,1609 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ВремяРядом — конвертер часовых поясов (PWA)</title>
+  <meta name="description" content="Конвертер времени с визуальной шкалой дня и ночи, ползунком, 24ч/AM-PM и стрелочными часами. Работает офлайн как PWA." />
+  <meta name="theme-color" content="#0f172a" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'ui-sans-serif', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'],
+            mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg-page: #0b1120;
+      --bg-header: rgba(11, 17, 32, 0.92);
+      --bg-panel: #0f172a;
+      --bg-subtle: #1e293b;
+      --bg-input: #0f172a;
+      --bg-footer: rgba(2, 6, 23, 0.65);
+      --border-main: #1e293b;
+      --border-strong: #334155;
+      --text-main: #f1f5f9;
+      --text-bright: #ffffff;
+      --text-muted: #94a3b8;
+      --text-dim: #64748b;
+      --card-day-bg: linear-gradient(135deg, rgba(14, 165, 233, 0.16), rgba(30, 41, 59, 0.94));
+      --card-day-border: rgba(56, 189, 248, 0.36);
+      --card-dawn-bg: linear-gradient(135deg, rgba(251, 146, 60, 0.18), rgba(30, 41, 59, 0.95));
+      --card-dawn-border: rgba(251, 146, 60, 0.38);
+      --card-dusk-bg: linear-gradient(135deg, rgba(244, 114, 182, 0.16), rgba(30, 27, 75, 0.95));
+      --card-dusk-border: rgba(244, 114, 182, 0.35);
+      --card-night-bg: linear-gradient(135deg, rgba(30, 27, 75, 0.88), rgba(15, 23, 42, 0.98));
+      --card-night-border: rgba(99, 102, 241, 0.32);
+    }
+
+    html.theme-light {
+      color-scheme: light;
+      --bg-page: #f1f5f9;
+      --bg-header: rgba(255, 255, 255, 0.92);
+      --bg-panel: #ffffff;
+      --bg-subtle: #e2e8f0;
+      --bg-input: #f8fafc;
+      --bg-footer: rgba(255, 255, 255, 0.85);
+      --border-main: #cbd5e1;
+      --border-strong: #94a3b8;
+      --text-main: #1e293b;
+      --text-bright: #0f172a;
+      --text-muted: #475569;
+      --text-dim: #64748b;
+      --card-day-bg: linear-gradient(135deg, #e0f2fe, #ffffff);
+      --card-day-border: #7dd3fc;
+      --card-dawn-bg: linear-gradient(135deg, #ffedd5, #ffffff);
+      --card-dawn-border: #fdba74;
+      --card-dusk-bg: linear-gradient(135deg, #fce7f3, #eef2ff);
+      --card-dusk-border: #f9a8d4;
+      --card-night-bg: linear-gradient(135deg, #e0e7ff, #f8fafc);
+      --card-night-border: #a5b4fc;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg-page);
+      color: var(--text-main);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      transition: background-color 0.2s ease, color 0.2s ease;
+    }
+
+    .app-header {
+      background: var(--bg-header);
+      border-bottom: 1px solid var(--border-main);
+    }
+    .app-panel {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-main);
+    }
+    .app-subtle {
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-main);
+    }
+    .app-input {
+      background: var(--bg-input);
+      border: 1px solid var(--border-main);
+      color: var(--text-bright);
+    }
+    .app-input::placeholder {
+      color: var(--text-dim);
+    }
+    .app-footer {
+      background: var(--bg-footer);
+      border-top: 1px solid var(--border-main);
+    }
+    .app-dropdown {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-strong);
+      box-shadow: 0 20px 45px rgba(2, 6, 23, 0.35);
+    }
+    .text-bright { color: var(--text-bright); }
+    .text-muted-v { color: var(--text-muted); }
+    .text-dim-v { color: var(--text-dim); }
+
+    .city-card-day { background: var(--card-day-bg); border-color: var(--card-day-border); }
+    .city-card-dawn { background: var(--card-dawn-bg); border-color: var(--card-dawn-border); }
+    .city-card-dusk { background: var(--card-dusk-bg); border-color: var(--card-dusk-border); }
+    .city-card-night { background: var(--card-night-bg); border-color: var(--card-night-border); }
+
+    input[type="range"].time-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 10px;
+      border-radius: 9999px;
+      outline: none;
+      cursor: pointer;
+      background: linear-gradient(90deg,
+        #0f172a 0%,
+        #1e293b 18%,
+        #f59e0b 25%,
+        #38bdf8 36%,
+        #60a5fa 50%,
+        #38bdf8 66%,
+        #fb923c 76%,
+        #312e81 84%,
+        #0f172a 100%);
+      border: 1px solid rgba(148, 163, 184, 0.35);
+    }
+    input[type="range"].time-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 24px;
+      height: 24px;
+      border-radius: 9999px;
+      background: #f8fafc;
+      border: 3px solid #0ea5e9;
+      box-shadow: 0 2px 10px rgba(14, 165, 233, 0.45);
+      cursor: grab;
+      transition: transform 0.12s ease;
+    }
+    input[type="range"].time-slider::-webkit-slider-thumb:active {
+      cursor: grabbing;
+      transform: scale(1.12);
+    }
+    input[type="range"].time-slider::-moz-range-thumb {
+      width: 24px;
+      height: 24px;
+      border-radius: 9999px;
+      background: #f8fafc;
+      border: 3px solid #0ea5e9;
+      box-shadow: 0 2px 10px rgba(14, 165, 233, 0.45);
+      cursor: grab;
+    }
+
+    .timeline-strip {
+      position: relative;
+      height: 36px;
+      border-radius: 10px;
+      overflow: hidden;
+      cursor: ew-resize;
+      user-select: none;
+      touch-action: none;
+      border: 1px solid rgba(100, 116, 139, 0.3);
+    }
+    .timeline-grid {
+      display: grid;
+      grid-template-columns: repeat(24, minmax(0, 1fr));
+      height: 100%;
+      width: 100%;
+    }
+    .timeline-cell {
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      padding-bottom: 3px;
+      font-size: 9px;
+      line-height: 1;
+      border-right: 1px solid rgba(15, 23, 42, 0.18);
+    }
+    .timeline-cell:last-child { border-right: none; }
+    .timeline-needle {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 2.5px;
+      background: #f8fafc;
+      box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.7), 0 0 10px rgba(255, 255, 255, 0.9);
+      pointer-events: none;
+      transform: translateX(-50%);
+    }
+    .modal-backdrop {
+      background: rgba(2, 6, 23, 0.75);
+      backdrop-filter: blur(4px);
+    }
+    .scrollbar-thin::-webkit-scrollbar { height: 6px; width: 6px; }
+    .scrollbar-thin::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.45);
+      border-radius: 9999px;
+    }
+  </style>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="ВремяРядом" />
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Header -->
+  <header class="sticky top-0 z-30 app-header backdrop-blur-md">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-400 via-blue-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-sky-500/20 shrink-0">
+          <svg class="w-5 h-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9"></circle>
+            <path d="M12 7v5l3 2"></path>
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <h1 id="appTitle" class="text-base sm:text-lg font-semibold tracking-tight text-bright truncate">ВремяРядом</h1>
+          <p id="appSubtitle" class="text-[11px] text-muted-v hidden sm:block truncate">Конвертер часовых поясов • день и ночь • офлайн PWA</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <!-- Language Toggle -->
+        <button id="btnToggleLang" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold app-subtle text-bright hover:opacity-85 transition cursor-pointer" title="Switch language / Сменить язык">
+          RU
+        </button>
+        <!-- Theme Toggle -->
+        <button id="btnToggleTheme" type="button" class="w-8 h-8 rounded-lg flex items-center justify-center app-subtle text-bright hover:opacity-85 transition cursor-pointer" aria-label="Сменить тему">
+          <span id="themeIcon" class="text-sm leading-none">☀️</span>
+        </button>
+        <button id="btnLiveMode" type="button" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-medium border transition cursor-pointer">
+          <span id="liveDot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
+          <span id="liveLabel">Сейчас</span>
+        </button>
+        <button id="btnCopySchedule" type="button" class="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium app-subtle text-bright hover:opacity-85 transition cursor-pointer">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+          <span id="copyBtnLabel">Копировать</span>
+        </button>
+        <button id="btnOpenPwa" type="button" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold bg-sky-500 hover:bg-sky-400 text-slate-950 transition cursor-pointer shadow-sm shadow-sky-500/20">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span>PWA</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main -->
+  <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-5 sm:py-6 space-y-5">
+
+    <!-- Control Bar -->
+    <section class="rounded-2xl app-panel p-4 sm:p-5 space-y-4 shadow-lg shadow-black/10">
+      <!-- Row 1: Two searchable city comboboxes sorted by timezone -->
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div class="flex flex-col sm:flex-row sm:items-center gap-2.5 flex-1">
+          <!-- Combobox 1 -->
+          <div class="relative flex-1 min-w-[200px]" id="combo1Wrap">
+            <label for="combo1Input" id="labelCity1" class="block text-[10px] font-semibold uppercase tracking-wider text-muted-v mb-1">Город 1 (опорный)</label>
+            <div class="relative">
+              <input id="combo1Input" type="text" autocomplete="off" class="w-full pl-3 pr-8 py-2 rounded-xl app-input text-sm font-semibold focus:border-sky-500 outline-none transition" />
+              <svg class="w-4 h-4 text-muted-v absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+            </div>
+            <div id="combo1Dropdown" class="hidden absolute left-0 right-0 mt-1.5 z-30 max-h-64 overflow-y-auto scrollbar-thin rounded-xl app-dropdown p-1.5 space-y-0.5"></div>
+          </div>
+
+          <!-- Swap button -->
+          <div class="flex sm:items-end sm:pt-4">
+            <button id="btnSwapCities" type="button" class="w-full sm:w-10 h-10 rounded-xl app-subtle text-sky-500 hover:opacity-85 flex items-center justify-center transition cursor-pointer font-semibold text-base shrink-0" title="Поменять города местами" aria-label="Поменять города местами">
+              ⇄
+            </button>
+          </div>
+
+          <!-- Combobox 2 -->
+          <div class="relative flex-1 min-w-[200px]" id="combo2Wrap">
+            <label for="combo2Input" id="labelCity2" class="block text-[10px] font-semibold uppercase tracking-wider text-muted-v mb-1">Город 2 (сравнение)</label>
+            <div class="relative">
+              <input id="combo2Input" type="text" autocomplete="off" class="w-full pl-3 pr-8 py-2 rounded-xl app-input text-sm font-semibold focus:border-sky-500 outline-none transition" />
+              <svg class="w-4 h-4 text-muted-v absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+            </div>
+            <div id="combo2Dropdown" class="hidden absolute left-0 right-0 mt-1.5 z-30 max-h-64 overflow-y-auto scrollbar-thin rounded-xl app-dropdown p-1.5 space-y-0.5"></div>
+          </div>
+
+          <!-- Pair diff badge -->
+          <div class="sm:pt-4 shrink-0">
+            <span id="pairDiffBadge" class="inline-flex items-center justify-center h-10 px-3 rounded-xl text-xs font-semibold font-mono bg-emerald-500/15 border border-emerald-500/35 text-emerald-500 w-full sm:w-auto"></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Row 2: Preset + Format Toggle -->
+      <div class="flex flex-wrap items-center justify-between gap-2.5 pt-1 border-t border-slate-500/15">
+        <button id="btnPresetMskBali" type="button" class="px-3 py-1.5 rounded-xl text-xs font-medium bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-400/35 text-indigo-500 transition cursor-pointer">
+          Москва 10:00 → Бали 15:00
+        </button>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="inline-flex p-1 rounded-xl app-subtle" role="group" aria-label="Формат времени">
+            <button data-format="both" type="button" class="format-btn px-2.5 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer">24ч + AM/PM</button>
+            <button data-format="24h" type="button" class="format-btn px-2.5 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer">24ч</button>
+            <button data-format="12h" type="button" class="format-btn px-2.5 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer">AM/PM</button>
+          </div>
+          <button id="btnToggleAnalog" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium border transition cursor-pointer">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+            <span id="analogBtnLabel">Стрелочные</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Master Time Slider -->
+      <div class="space-y-2.5 pt-1">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-baseline gap-2.5">
+            <span id="sliderLabel" class="text-xs uppercase tracking-wider text-muted-v font-medium">Ползунок времени</span>
+            <span id="sliderReadout24" class="font-mono text-lg sm:text-xl font-bold text-bright">10:00</span>
+            <span id="sliderReadout12" class="font-mono text-xs text-sky-500 font-medium">10:00 AM</span>
+            <span id="sliderPhaseBadge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium border"></span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button id="btnMinus1h" type="button" class="px-2.5 py-1 rounded-lg text-xs font-medium app-subtle text-bright hover:opacity-85 cursor-pointer">−1 ч</button>
+            <button id="btnMinus15m" type="button" class="px-2.5 py-1 rounded-lg text-xs font-medium app-subtle text-bright hover:opacity-85 cursor-pointer">−15 м</button>
+            <button id="btnPlus15m" type="button" class="px-2.5 py-1 rounded-lg text-xs font-medium app-subtle text-bright hover:opacity-85 cursor-pointer">+15 м</button>
+            <button id="btnPlus1h" type="button" class="px-2.5 py-1 rounded-lg text-xs font-medium app-subtle text-bright hover:opacity-85 cursor-pointer">+1 ч</button>
+          </div>
+        </div>
+
+        <input id="masterSlider" class="time-slider" type="range" min="0" max="1439" step="5" value="600" aria-label="Выбор времени в минутах суток" />
+
+        <div id="sliderAxisLabels" class="flex justify-between text-[10px] font-mono text-dim-v px-0.5">
+          <span>00:00 (ночь)</span>
+          <span>06:00 (рассвет)</span>
+          <span>12:00 (день)</span>
+          <span>18:00 (закат)</span>
+          <span>23:55 (ночь)</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Quick City Picker & Search -->
+    <section class="space-y-2.5">
+      <div class="flex flex-col sm:flex-row sm:items-center gap-2.5">
+        <div class="relative flex-1 max-w-md">
+          <svg class="w-4 h-4 text-muted-v absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input id="citySearchInput" type="text" placeholder="Добавить город (например, Токио, Лондон, UTC+9)..." class="w-full pl-9 pr-3 py-2 rounded-xl app-input focus:border-sky-500 text-sm outline-none transition" autocomplete="off" />
+          <div id="citySearchDropdown" class="hidden absolute left-0 right-0 mt-1.5 z-20 max-h-64 overflow-y-auto scrollbar-thin rounded-xl app-dropdown p-1.5 space-y-0.5"></div>
+        </div>
+        <button id="btnMobileCopy" type="button" class="md:hidden inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium app-subtle text-bright cursor-pointer">
+          Копировать расписание
+        </button>
+      </div>
+
+      <div class="flex items-center gap-1.5 overflow-x-auto scrollbar-thin pb-1" id="quickCityChips" aria-label="Быстрый выбор городов"></div>
+    </section>
+
+    <!-- City Cards Grid -->
+    <section id="citiesContainer" class="grid grid-cols-1 md:grid-cols-2 gap-4"></section>
+
+    <!-- Legend -->
+    <section class="rounded-2xl app-panel px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-muted-v">
+      <div id="legendItems" class="flex flex-wrap items-center gap-x-4 gap-y-1.5"></div>
+      <div id="tzSourceNote" class="text-dim-v shrink-0"></div>
+    </section>
+  </main>
+
+  <!-- Footer with Legal Links -->
+  <footer class="app-footer mt-4">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-muted-v">
+      <p id="footerCopy">© 2026 ВремяРядом. Работает локально в браузере, без передачи личных данных на сервер.</p>
+      <div class="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5">
+        <button data-modal="privacy" id="linkPrivacy" type="button" class="legal-link hover:text-sky-500 transition cursor-pointer">Политика конфиденциальности</button>
+        <button data-modal="cookies" id="linkCookies" type="button" class="legal-link hover:text-sky-500 transition cursor-pointer">Политика cookies</button>
+        <button data-modal="terms" id="linkTerms" type="button" class="legal-link hover:text-sky-500 transition cursor-pointer">Условия использования</button>
+        <button id="btnOpenCookiePrefs" type="button" class="hover:text-sky-500 transition cursor-pointer">Настройки cookies</button>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Cookie Banner -->
+  <div id="cookieBanner" class="hidden fixed bottom-4 left-4 right-4 sm:left-auto sm:right-5 sm:max-w-md z-40 rounded-2xl app-dropdown p-4 space-y-3">
+    <div class="flex items-start gap-3">
+      <div class="w-8 h-8 rounded-lg bg-amber-500/15 border border-amber-400/35 flex items-center justify-center shrink-0 text-amber-500 text-sm">🍪</div>
+      <div class="space-y-1">
+        <h2 id="cookieTitle" class="text-sm font-semibold text-bright">Cookies и локальное хранилище</h2>
+        <p id="cookieText" class="text-xs text-muted-v leading-relaxed"></p>
+      </div>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      <button id="btnCookieAcceptAll" type="button" class="flex-1 px-3 py-2 rounded-lg text-xs font-semibold bg-sky-500 hover:bg-sky-400 text-slate-950 transition cursor-pointer">Принять все</button>
+      <button id="btnCookieNecessary" type="button" class="flex-1 px-3 py-2 rounded-lg text-xs font-medium app-subtle text-bright hover:opacity-85 transition cursor-pointer">Только необходимые</button>
+      <button id="btnCookieCustomize" type="button" class="w-full sm:w-auto px-3 py-2 rounded-lg text-xs font-medium text-muted-v hover:text-bright transition cursor-pointer">Настроить</button>
+    </div>
+  </div>
+
+  <!-- Legal / Cookie Prefs / PWA Modal -->
+  <div id="modalOverlay" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4">
+    <div class="relative w-full max-w-lg max-h-[85vh] flex flex-col rounded-2xl app-dropdown overflow-hidden">
+      <div class="flex items-center justify-between px-5 py-4 border-b border-slate-500/20">
+        <h3 id="modalTitle" class="text-base font-semibold text-bright"></h3>
+        <button id="btnModalClose" type="button" class="w-8 h-8 rounded-lg app-subtle flex items-center justify-center text-muted-v hover:text-bright transition cursor-pointer" aria-label="Закрыть">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div id="modalBody" class="px-5 py-4 overflow-y-auto scrollbar-thin text-sm text-muted-v space-y-3 leading-relaxed"></div>
+      <div id="modalFooter" class="px-5 py-3.5 border-t border-slate-500/20 flex flex-wrap items-center justify-end gap-2"></div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="hidden fixed top-20 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-xl app-dropdown text-xs font-medium text-bright"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // Bilingual city catalog with real IANA timezones
+      const CITY_CATALOG = [
+        { id: 'la', ru: 'Лос-Анджелес', en: 'Los Angeles', countryRu: 'США', countryEn: 'USA', tz: 'America/Los_Angeles', flag: '🇺🇸', quick: false },
+        { id: 'newyork', ru: 'Нью-Йорк', en: 'New York', countryRu: 'США', countryEn: 'USA', tz: 'America/New_York', flag: '🇺🇸', quick: true },
+        { id: 'toronto', ru: 'Торонто', en: 'Toronto', countryRu: 'Канада', countryEn: 'Canada', tz: 'America/Toronto', flag: '🇨🇦', quick: false },
+        { id: 'saopaulo', ru: 'Сан-Паулу', en: 'Sao Paulo', countryRu: 'Бразилия', countryEn: 'Brazil', tz: 'America/Sao_Paulo', flag: '🇧🇷', quick: false },
+        { id: 'london', ru: 'Лондон', en: 'London', countryRu: 'Великобритания', countryEn: 'UK', tz: 'Europe/London', flag: '🇬🇧', quick: true },
+        { id: 'lisbon', ru: 'Лиссабон', en: 'Lisbon', countryRu: 'Португалия', countryEn: 'Portugal', tz: 'Europe/Lisbon', flag: '🇵🇹', quick: false },
+        { id: 'paris', ru: 'Париж', en: 'Paris', countryRu: 'Франция', countryEn: 'France', tz: 'Europe/Paris', flag: '🇫🇷', quick: false },
+        { id: 'berlin', ru: 'Берлин', en: 'Berlin', countryRu: 'Германия', countryEn: 'Germany', tz: 'Europe/Berlin', flag: '🇩🇪', quick: false },
+        { id: 'warsaw', ru: 'Варшава', en: 'Warsaw', countryRu: 'Польша', countryEn: 'Poland', tz: 'Europe/Warsaw', flag: '🇵🇱', quick: true },
+        { id: 'kyiv', ru: 'Киев', en: 'Kyiv', countryRu: 'Украина', countryEn: 'Ukraine', tz: 'Europe/Kyiv', flag: '🇺🇦', quick: false },
+        { id: 'limassol', ru: 'Лимасол', en: 'Limassol', countryRu: 'Кипр', countryEn: 'Cyprus', tz: 'Asia/Nicosia', flag: '🇨🇾', quick: false },
+        { id: 'istanbul', ru: 'Стамбул', en: 'Istanbul', countryRu: 'Турция', countryEn: 'Turkey', tz: 'Europe/Istanbul', flag: '🇹🇷', quick: false },
+        { id: 'minsk', ru: 'Минск', en: 'Minsk', countryRu: 'Беларусь', countryEn: 'Belarus', tz: 'Europe/Minsk', flag: '🇧🇾', quick: true },
+        { id: 'moscow', ru: 'Москва', en: 'Moscow', countryRu: 'Россия', countryEn: 'Russia', tz: 'Europe/Moscow', flag: '🇷🇺', quick: true },
+        { id: 'spb', ru: 'Санкт-Петербург', en: 'Saint Petersburg', countryRu: 'Россия', countryEn: 'Russia', tz: 'Europe/Moscow', flag: '🇷🇺', quick: false },
+        { id: 'dubai', ru: 'Дубай', en: 'Dubai', countryRu: 'ОАЭ', countryEn: 'UAE', tz: 'Asia/Dubai', flag: '🇦🇪', quick: true },
+        { id: 'tbilisi', ru: 'Тбилиси', en: 'Tbilisi', countryRu: 'Грузия', countryEn: 'Georgia', tz: 'Asia/Tbilisi', flag: '🇬🇪', quick: false },
+        { id: 'yerevan', ru: 'Ереван', en: 'Yerevan', countryRu: 'Армения', countryEn: 'Armenia', tz: 'Asia/Yerevan', flag: '🇦🇲', quick: false },
+        { id: 'yekaterinburg', ru: 'Екатеринбург', en: 'Yekaterinburg', countryRu: 'Россия', countryEn: 'Russia', tz: 'Asia/Yekaterinburg', flag: '🇷🇺', quick: false },
+        { id: 'almaty', ru: 'Алматы', en: 'Almaty', countryRu: 'Казахстан', countryEn: 'Kazakhstan', tz: 'Asia/Almaty', flag: '🇰🇿', quick: false },
+        { id: 'delhi', ru: 'Нью-Дели', en: 'New Delhi', countryRu: 'Индия', countryEn: 'India', tz: 'Asia/Kolkata', flag: '🇮🇳', quick: false },
+        { id: 'novosibirsk', ru: 'Новосибирск', en: 'Novosibirsk', countryRu: 'Россия', countryEn: 'Russia', tz: 'Asia/Novosibirsk', flag: '🇷🇺', quick: false },
+        { id: 'bangkok', ru: 'Бангкок', en: 'Bangkok', countryRu: 'Таиланд', countryEn: 'Thailand', tz: 'Asia/Bangkok', flag: '🇹🇭', quick: true },
+        { id: 'jakarta', ru: 'Джакарта', en: 'Jakarta', countryRu: 'Индонезия', countryEn: 'Indonesia', tz: 'Asia/Jakarta', flag: '🇮🇩', quick: false },
+        { id: 'hcmc', ru: 'Хошимин', en: 'Ho Chi Minh City', countryRu: 'Вьетнам', countryEn: 'Vietnam', tz: 'Asia/Ho_Chi_Minh', flag: '🇻🇳', quick: false },
+        { id: 'bali', ru: 'Бали (Денпасар)', en: 'Bali (Denpasar)', countryRu: 'Индонезия', countryEn: 'Indonesia', tz: 'Asia/Makassar', flag: '🇮🇩', quick: true },
+        { id: 'singapore', ru: 'Сингапур', en: 'Singapore', countryRu: 'Сингапур', countryEn: 'Singapore', tz: 'Asia/Singapore', flag: '🇸🇬', quick: true },
+        { id: 'kualalumpur', ru: 'Куала-Лумпур', en: 'Kuala Lumpur', countryRu: 'Малайзия', countryEn: 'Malaysia', tz: 'Asia/Kuala_Lumpur', flag: '🇲🇾', quick: false },
+        { id: 'hongkong', ru: 'Гонконг', en: 'Hong Kong', countryRu: 'Китай', countryEn: 'China', tz: 'Asia/Hong_Kong', flag: '🇭🇰', quick: false },
+        { id: 'shanghai', ru: 'Шанхай', en: 'Shanghai', countryRu: 'Китай', countryEn: 'China', tz: 'Asia/Shanghai', flag: '🇨🇳', quick: false },
+        { id: 'seoul', ru: 'Сеул', en: 'Seoul', countryRu: 'Южная Корея', countryEn: 'South Korea', tz: 'Asia/Seoul', flag: '🇰🇷', quick: false },
+        { id: 'tokyo', ru: 'Токио', en: 'Tokyo', countryRu: 'Япония', countryEn: 'Japan', tz: 'Asia/Tokyo', flag: '🇯🇵', quick: true },
+        { id: 'vladivostok', ru: 'Владивосток', en: 'Vladivostok', countryRu: 'Россия', countryEn: 'Russia', tz: 'Asia/Vladivostok', flag: '🇷🇺', quick: false },
+        { id: 'sydney', ru: 'Сидней', en: 'Sydney', countryRu: 'Австралия', countryEn: 'Australia', tz: 'Australia/Sydney', flag: '🇦🇺', quick: false },
+      ];
+
+      const I18N = {
+        ru: {
+          title: 'ВремяРядом',
+          subtitle: 'Конвертер часовых поясов • день и ночь • офлайн PWA',
+          now: 'Сейчас',
+          live: 'Live',
+          copy: 'Копировать',
+          copyFull: 'Копировать расписание',
+          city1Label: 'Город 1 (опорный)',
+          city2Label: 'Город 2 (сравнение)',
+          city1Badge: 'Город 1 • Опорный',
+          city2Badge: 'Город 2',
+          swapTitle: 'Поменять города местами',
+          diffPrefix: 'Разница: ',
+          sameTime: 'опорное',
+          presetBtn: 'Москва 10:00 → Бали 15:00',
+          bothFmt: '24ч + AM/PM',
+          analogBtn: 'Стрелочные',
+          sliderLabel: 'Ползунок времени',
+          axis: ['00:00 (ночь)', '06:00 (рассвет)', '12:00 (день)', '18:00 (закат)', '23:55 (ночь)'],
+          searchPh: 'Добавить город (Токио, Лондон, UTC+9)...',
+          comboPh: 'Начните вводить город или UTC...',
+          notFound: 'Ничего не найдено',
+          added: 'Добавлен',
+          add: '+ Добавить',
+          setBase: 'База',
+          remove: 'Убрать',
+          yesterday: 'вчера',
+          tomorrow: 'завтра',
+          hShort: 'ч',
+          mShort: 'м',
+          phases: { dawn: 'Рассвет', morning: 'Утро', day: 'День', dusk: 'Закат', night: 'Ночь' },
+          legendNight: 'Ночь (22–06)',
+          legendTwilight: 'Рассвет / Закат',
+          legendDay: 'День (09–18)',
+          tzSource: 'Данные о поясах: Intl IANA (сортировка от UTC− к UTC+)',
+          footerCopy: '© 2026 ВремяРядом. Работает локально в браузере, без передачи личных данных на сервер.',
+          privacy: 'Политика конфиденциальности',
+          cookies: 'Политика cookies',
+          terms: 'Условия использования',
+          cookiePrefs: 'Настройки cookies',
+          cookieTitle: 'Cookies и локальное хранилище',
+          cookieAccept: 'Принять все',
+          cookieNecessary: 'Только необходимые',
+          cookieCustomize: 'Настроить',
+          more: 'Подробнее',
+          toastCopied: 'Расписание скопировано',
+          toastCopyFail: 'Не удалось скопировать',
+          toastPreset: 'Установлено: Москва 10:00 → Бали 15:00',
+          toastAdded: 'Добавлен город: ',
+          toastDataCleared: 'Все локальные данные удалены',
+          toastCookiesSaved: 'Настройки cookies сохранены',
+          toastCookiesAll: 'Cookies приняты',
+          toastCookiesMin: 'Оставлены только необходимые cookies',
+          close: 'Закрыть',
+          ok: 'Понятно',
+          clearData: 'Удалить мои данные',
+          saveChoice: 'Сохранить выбор',
+          configCats: 'Настроить категории',
+          installNow: 'Установить сейчас',
+          copyHeader: 'Сравнение времени',
+          locale: 'ru-RU',
+        },
+        en: {
+          title: 'TimeSide',
+          subtitle: 'Time zone converter • day & night • offline PWA',
+          now: 'Now',
+          live: 'Live',
+          copy: 'Copy',
+          copyFull: 'Copy schedule',
+          city1Label: 'City 1 (base)',
+          city2Label: 'City 2 (compare)',
+          city1Badge: 'City 1 • Base',
+          city2Badge: 'City 2',
+          swapTitle: 'Swap cities',
+          diffPrefix: 'Diff: ',
+          sameTime: 'base',
+          presetBtn: 'Moscow 10:00 → Bali 15:00',
+          bothFmt: '24h + AM/PM',
+          analogBtn: 'Analog',
+          sliderLabel: 'Time slider',
+          axis: ['00:00 (night)', '06:00 (dawn)', '12:00 (day)', '18:00 (dusk)', '23:55 (night)'],
+          searchPh: 'Add city (Tokyo, London, UTC+9)...',
+          comboPh: 'Type city or UTC...',
+          notFound: 'No matches found',
+          added: 'Added',
+          add: '+ Add',
+          setBase: 'Base',
+          remove: 'Remove',
+          yesterday: 'yesterday',
+          tomorrow: 'tomorrow',
+          hShort: 'h',
+          mShort: 'm',
+          phases: { dawn: 'Dawn', morning: 'Morning', day: 'Day', dusk: 'Dusk', night: 'Night' },
+          legendNight: 'Night (22–06)',
+          legendTwilight: 'Dawn / Dusk',
+          legendDay: 'Day (09–18)',
+          tzSource: 'Time zones: Intl IANA (sorted UTC− to UTC+)',
+          footerCopy: '© 2026 TimeSide. Runs locally in your browser with no personal data sent to servers.',
+          privacy: 'Privacy Policy',
+          cookies: 'Cookie Policy',
+          terms: 'Terms of Use',
+          cookiePrefs: 'Cookie Settings',
+          cookieTitle: 'Cookies & local storage',
+          cookieAccept: 'Accept all',
+          cookieNecessary: 'Necessary only',
+          cookieCustomize: 'Customize',
+          more: 'Learn more',
+          toastCopied: 'Schedule copied',
+          toastCopyFail: 'Could not copy',
+          toastPreset: 'Preset set: Moscow 10:00 → Bali 15:00',
+          toastAdded: 'City added: ',
+          toastDataCleared: 'All local data cleared',
+          toastCookiesSaved: 'Cookie preferences saved',
+          toastCookiesAll: 'Cookies accepted',
+          toastCookiesMin: 'Only necessary cookies enabled',
+          close: 'Close',
+          ok: 'Got it',
+          clearData: 'Delete my data',
+          saveChoice: 'Save preferences',
+          configCats: 'Manage categories',
+          installNow: 'Install now',
+          copyHeader: 'Time comparison',
+          locale: 'en-US',
+        },
+      };
+
+      const STORAGE_KEY_PREFS = 'vremyaryadom_prefs_v1';
+      const STORAGE_KEY_CONSENT = 'vremyaryadom_consent_v1';
+
+      function readStorage(key) {
+        try {
+          const raw = localStorage.getItem(key);
+          return raw ? JSON.parse(raw) : null;
+        } catch (e) { return null; }
+      }
+      function writeStorage(key, val) {
+        try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) {}
+      }
+      function removeStorage(key) {
+        try { localStorage.removeItem(key); } catch (e) {}
+      }
+
+      function getTodayStr() {
+        const d = new Date();
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      }
+
+      const defaultState = {
+        cityIds: ['moscow', 'bali', 'london', 'dubai'],
+        baseCityId: 'moscow',
+        compareCityId: 'bali',
+        format: 'both',
+        showAnalog: true,
+        lang: 'ru',
+        theme: 'dark',
+        isLive: false,
+        dateStr: getTodayStr(),
+        baseMinutes: 600,
+      };
+
+      const savedConsent = readStorage(STORAGE_KEY_CONSENT);
+      const savedPrefs = savedConsent && savedConsent.functional ? readStorage(STORAGE_KEY_PREFS) : null;
+
+      const state = {
+        cityIds: Array.isArray(savedPrefs?.cityIds) && savedPrefs.cityIds.length > 0
+          ? savedPrefs.cityIds.filter(id => CITY_CATALOG.some(c => c.id === id))
+          : defaultState.cityIds.slice(),
+        baseCityId: savedPrefs?.baseCityId && CITY_CATALOG.some(c => c.id === savedPrefs.baseCityId)
+          ? savedPrefs.baseCityId : defaultState.baseCityId,
+        compareCityId: savedPrefs?.compareCityId && CITY_CATALOG.some(c => c.id === savedPrefs.compareCityId)
+          ? savedPrefs.compareCityId : defaultState.compareCityId,
+        format: ['both', '24h', '12h'].includes(savedPrefs?.format) ? savedPrefs.format : defaultState.format,
+        showAnalog: typeof savedPrefs?.showAnalog === 'boolean' ? savedPrefs.showAnalog : defaultState.showAnalog,
+        lang: ['ru', 'en'].includes(savedPrefs?.lang) ? savedPrefs.lang : defaultState.lang,
+        theme: ['dark', 'light'].includes(savedPrefs?.theme) ? savedPrefs.theme : defaultState.theme,
+        isLive: false,
+        dateStr: defaultState.dateStr,
+        baseMinutes: defaultState.baseMinutes,
+        seconds: 0,
+        consent: savedConsent || null,
+      };
+
+      if (!state.cityIds.includes(state.baseCityId)) state.baseCityId = state.cityIds[0] || 'moscow';
+      if (!state.cityIds.includes(state.compareCityId)) {
+        state.compareCityId = state.cityIds.find(id => id !== state.baseCityId) || state.baseCityId;
+      }
+
+      let liveTimer = null;
+      let deferredInstallPrompt = null;
+
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        deferredInstallPrompt = e;
+      });
+
+      const el = {
+        appTitle: document.getElementById('appTitle'),
+        appSubtitle: document.getElementById('appSubtitle'),
+        btnToggleLang: document.getElementById('btnToggleLang'),
+        btnToggleTheme: document.getElementById('btnToggleTheme'),
+        themeIcon: document.getElementById('themeIcon'),
+        btnLiveMode: document.getElementById('btnLiveMode'),
+        liveDot: document.getElementById('liveDot'),
+        liveLabel: document.getElementById('liveLabel'),
+        btnCopySchedule: document.getElementById('btnCopySchedule'),
+        copyBtnLabel: document.getElementById('copyBtnLabel'),
+        btnMobileCopy: document.getElementById('btnMobileCopy'),
+        btnOpenPwa: document.getElementById('btnOpenPwa'),
+        labelCity1: document.getElementById('labelCity1'),
+        labelCity2: document.getElementById('labelCity2'),
+        combo1Input: document.getElementById('combo1Input'),
+        combo1Dropdown: document.getElementById('combo1Dropdown'),
+        combo2Input: document.getElementById('combo2Input'),
+        combo2Dropdown: document.getElementById('combo2Dropdown'),
+        btnSwapCities: document.getElementById('btnSwapCities'),
+        pairDiffBadge: document.getElementById('pairDiffBadge'),
+        btnPresetMskBali: document.getElementById('btnPresetMskBali'),
+        btnToggleAnalog: document.getElementById('btnToggleAnalog'),
+        analogBtnLabel: document.getElementById('analogBtnLabel'),
+        sliderLabel: document.getElementById('sliderLabel'),
+        sliderAxisLabels: document.getElementById('sliderAxisLabels'),
+        masterSlider: document.getElementById('masterSlider'),
+        sliderReadout24: document.getElementById('sliderReadout24'),
+        sliderReadout12: document.getElementById('sliderReadout12'),
+        sliderPhaseBadge: document.getElementById('sliderPhaseBadge'),
+        citySearchInput: document.getElementById('citySearchInput'),
+        citySearchDropdown: document.getElementById('citySearchDropdown'),
+        quickCityChips: document.getElementById('quickCityChips'),
+        citiesContainer: document.getElementById('citiesContainer'),
+        legendItems: document.getElementById('legendItems'),
+        tzSourceNote: document.getElementById('tzSourceNote'),
+        footerCopy: document.getElementById('footerCopy'),
+        linkPrivacy: document.getElementById('linkPrivacy'),
+        linkCookies: document.getElementById('linkCookies'),
+        linkTerms: document.getElementById('linkTerms'),
+        btnOpenCookiePrefs: document.getElementById('btnOpenCookiePrefs'),
+        cookieBanner: document.getElementById('cookieBanner'),
+        cookieTitle: document.getElementById('cookieTitle'),
+        cookieText: document.getElementById('cookieText'),
+        btnCookieAcceptAll: document.getElementById('btnCookieAcceptAll'),
+        btnCookieNecessary: document.getElementById('btnCookieNecessary'),
+        btnCookieCustomize: document.getElementById('btnCookieCustomize'),
+        modalOverlay: document.getElementById('modalOverlay'),
+        modalTitle: document.getElementById('modalTitle'),
+        modalBody: document.getElementById('modalBody'),
+        modalFooter: document.getElementById('modalFooter'),
+        btnModalClose: document.getElementById('btnModalClose'),
+        toast: document.getElementById('toast'),
+      };
+
+      function t() { return I18N[state.lang]; }
+      function getCity(id) { return CITY_CATALOG.find(c => c.id === id) || CITY_CATALOG[0]; }
+      function cityName(c) { return state.lang === 'en' ? c.en : c.ru; }
+      function cityCountry(c) { return state.lang === 'en' ? c.countryEn : c.countryRu; }
+
+      function applyTheme() {
+        document.documentElement.classList.toggle('theme-light', state.theme === 'light');
+        el.themeIcon.textContent = state.theme === 'light' ? '🌙' : '☀️';
+        const metaTheme = document.querySelector('meta[name="theme-color"]');
+        if (metaTheme) metaTheme.setAttribute('content', state.theme === 'light' ? '#f1f5f9' : '#0f172a');
+      }
+
+      function savePrefsIfAllowed() {
+        if (state.consent && state.consent.functional) {
+          writeStorage(STORAGE_KEY_PREFS, {
+            cityIds: state.cityIds,
+            baseCityId: state.baseCityId,
+            compareCityId: state.compareCityId,
+            format: state.format,
+            showAnalog: state.showAnalog,
+            lang: state.lang,
+            theme: state.theme,
+          });
+        }
+      }
+
+      function showToast(msg) {
+        el.toast.textContent = msg;
+        el.toast.classList.remove('hidden');
+        clearTimeout(showToast._t);
+        showToast._t = setTimeout(() => el.toast.classList.add('hidden'), 2500);
+      }
+
+      function pad2(n) { return String(n).padStart(2, '0'); }
+
+      function getTzOffsetMinutes(utcMs, tz) {
+        const parts = new Intl.DateTimeFormat('en-US', {
+          timeZone: tz,
+          year: 'numeric', month: '2-digit', day: '2-digit',
+          hour: '2-digit', minute: '2-digit', second: '2-digit',
+          hour12: false,
+        }).formatToParts(new Date(utcMs));
+        const map = {};
+        for (const p of parts) map[p.type] = p.value;
+        const h = map.hour === '24' ? 0 : Number(map.hour);
+        const asUtc = Date.UTC(Number(map.year), Number(map.month) - 1, Number(map.day), h, Number(map.minute), Number(map.second));
+        return Math.round((asUtc - utcMs) / 60000);
+      }
+
+      function getUtcFromLocal(dateStr, minutesOfDay, seconds, tz) {
+        const [y, m, d] = dateStr.split('-').map(Number);
+        const approxUtc = Date.UTC(y, m - 1, d, Math.floor(minutesOfDay / 60), minutesOfDay % 60, seconds || 0);
+        const off1 = getTzOffsetMinutes(approxUtc, tz);
+        let utc = approxUtc - off1 * 60000;
+        const off2 = getTzOffsetMinutes(utc, tz);
+        if (off2 !== off1) utc = approxUtc - off2 * 60000;
+        return utc;
+      }
+
+      function getLocalParts(utcMs, tz) {
+        const parts = new Intl.DateTimeFormat('en-US', {
+          timeZone: tz,
+          year: 'numeric', month: '2-digit', day: '2-digit',
+          hour: '2-digit', minute: '2-digit', second: '2-digit',
+          hour12: false,
+        }).formatToParts(new Date(utcMs));
+        const map = {};
+        for (const p of parts) map[p.type] = p.value;
+        const hour = map.hour === '24' ? 0 : Number(map.hour);
+        const minute = Number(map.minute);
+        const second = Number(map.second);
+        return {
+          hour, minute, second,
+          totalMinutes: hour * 60 + minute,
+          dateKey: `${map.year}-${map.month}-${map.day}`,
+          dateLabel: new Intl.DateTimeFormat(t().locale, { timeZone: tz, day: 'numeric', month: 'short', weekday: 'short' }).format(new Date(utcMs)),
+          offsetMin: getTzOffsetMinutes(utcMs, tz),
+        };
+      }
+
+      function format24(hour, minute) { return `${pad2(hour)}:${pad2(minute)}`; }
+      function format12(hour, minute) {
+        const period = hour >= 12 ? 'PM' : 'AM';
+        const h12 = hour % 12 === 0 ? 12 : hour % 12;
+        return `${h12}:${pad2(minute)} ${period}`;
+      }
+      function formatUtcOffset(offsetMin) {
+        const sign = offsetMin >= 0 ? '+' : '-';
+        const abs = Math.abs(offsetMin);
+        const h = Math.floor(abs / 60);
+        const m = abs % 60;
+        return m === 0 ? `UTC${sign}${h}` : `UTC${sign}${h}:${pad2(m)}`;
+      }
+      function formatDiff(diffMin) {
+        if (diffMin === 0) return t().sameTime;
+        const sign = diffMin > 0 ? '+' : '−';
+        const abs = Math.abs(diffMin);
+        const h = Math.floor(abs / 60);
+        const m = abs % 60;
+        return m === 0 ? `${sign}${h} ${t().hShort}` : `${sign}${h} ${t().hShort} ${m} ${t().mShort}`;
+      }
+      function getDayDiffLabel(cityDateKey, baseDateKey) {
+        if (cityDateKey === baseDateKey) return '';
+        return cityDateKey > baseDateKey ? t().tomorrow : t().yesterday;
+      }
+
+      function getDayPhase(hour) {
+        const tr = t().phases;
+        const light = state.theme === 'light';
+        if (hour >= 6 && hour < 8) {
+          return { key: 'dawn', label: tr.dawn, icon: '🌅', cardClass: 'city-card-dawn',
+            badgeClass: light ? 'bg-amber-100 text-amber-800 border-amber-300' : 'bg-amber-500/20 text-amber-200 border-amber-400/30' };
+        }
+        if (hour >= 8 && hour < 18) {
+          return { key: 'day', label: hour < 12 ? tr.morning : tr.day, icon: '☀️', cardClass: 'city-card-day',
+            badgeClass: light ? 'bg-sky-100 text-sky-800 border-sky-300' : 'bg-sky-500/20 text-sky-200 border-sky-400/30' };
+        }
+        if (hour >= 18 && hour < 21) {
+          return { key: 'dusk', label: tr.dusk, icon: '🌇', cardClass: 'city-card-dusk',
+            badgeClass: light ? 'bg-pink-100 text-pink-800 border-pink-300' : 'bg-pink-500/20 text-pink-200 border-pink-400/30' };
+        }
+        return { key: 'night', label: tr.night, icon: '🌙', cardClass: 'city-card-night',
+          badgeClass: light ? 'bg-indigo-100 text-indigo-800 border-indigo-300' : 'bg-indigo-500/25 text-indigo-200 border-indigo-400/30' };
+      }
+
+      function getHourCellStyle(h) {
+        if (h >= 0 && h < 5) return 'background:#0f172a;color:#64748b;';
+        if (h === 5) return 'background:#1e1b4b;color:#94a3b8;';
+        if (h === 6) return 'background:linear-gradient(135deg,#312e81,#c2410c);color:#ffedd5;';
+        if (h === 7) return 'background:linear-gradient(135deg,#ea580c,#f59e0b);color:#fff7ed;';
+        if (h === 8) return 'background:linear-gradient(135deg,#f59e0b,#38bdf8);color:#0f172a;';
+        if (h >= 9 && h < 17) return 'background:#38bdf8;color:#082f49;font-weight:600;';
+        if (h === 17) return 'background:linear-gradient(135deg,#38bdf8,#fb923c);color:#0f172a;';
+        if (h === 18) return 'background:linear-gradient(135deg,#fb923c,#ec4899);color:#fff;';
+        if (h === 19) return 'background:linear-gradient(135deg,#c026d3,#4338ca);color:#f3e8ff;';
+        if (h === 20) return 'background:linear-gradient(135deg,#3730a3,#1e1b4b);color:#c7d2fe;';
+        return 'background:#0f172a;color:#64748b;';
+      }
+
+      function buildAnalogClockSvg(hour, minute, second, isNight) {
+        const hourAngle = ((hour % 12) + minute / 60) * 30;
+        const minAngle = (minute + second / 60) * 6;
+        const secAngle = second * 6;
+        const faceFill = isNight ? '#0f172a' : '#f8fafc';
+        const ringStroke = isNight ? '#4f46e5' : '#0ea5e9';
+        const tickColor = isNight ? '#64748b' : '#94a3b8';
+        const majorTickColor = isNight ? '#e2e8f0' : '#0f172a';
+        const handColor = isNight ? '#f8fafc' : '#0f172a';
+        const numColor = isNight ? '#cbd5e1' : '#334155';
+
+        let ticks = '';
+        for (let i = 0; i < 12; i++) {
+          const isMajor = i % 3 === 0;
+          ticks += `<line x1="50" y1="${isMajor ? 10 : 12}" x2="50" y2="17" stroke="${isMajor ? majorTickColor : tickColor}" stroke-width="${isMajor ? 2.4 : 1.4}" stroke-linecap="round" transform="rotate(${i * 30} 50 50)" />`;
+        }
+        return `
+          <svg viewBox="0 0 100 100" class="w-16 h-16 sm:w-20 sm:h-20 shrink-0 drop-shadow-md" aria-hidden="true">
+            <circle cx="50" cy="50" r="45" fill="${faceFill}" stroke="${ringStroke}" stroke-width="3" />
+            ${ticks}
+            <text x="50" y="29" text-anchor="middle" font-size="8" font-weight="600" fill="${numColor}">12</text>
+            <text x="72" y="53" text-anchor="middle" font-size="8" font-weight="600" fill="${numColor}">3</text>
+            <text x="50" y="76" text-anchor="middle" font-size="8" font-weight="600" fill="${numColor}">6</text>
+            <text x="28" y="53" text-anchor="middle" font-size="8" font-weight="600" fill="${numColor}">9</text>
+            <line x1="50" y1="50" x2="50" y2="29" stroke="${handColor}" stroke-width="3.6" stroke-linecap="round" transform="rotate(${hourAngle.toFixed(1)} 50 50)" />
+            <line x1="50" y1="50" x2="50" y2="20" stroke="${handColor}" stroke-width="2.4" stroke-linecap="round" transform="rotate(${minAngle.toFixed(1)} 50 50)" />
+            ${state.isLive ? `<line x1="50" y1="56" x2="50" y2="17" stroke="#f43f5e" stroke-width="1.2" stroke-linecap="round" transform="rotate(${secAngle.toFixed(1)} 50 50)" />` : ''}
+            <circle cx="50" cy="50" r="3" fill="${state.isLive ? '#f43f5e' : ringStroke}" />
+          </svg>
+        `;
+      }
+
+      function getCurrentUtcMs() {
+        if (state.isLive) return Date.now();
+        return getUtcFromLocal(state.dateStr, state.baseMinutes, state.seconds, getCity(state.baseCityId).tz);
+      }
+
+      // Cities sorted by UTC offset ascending, then by localized name
+      function getSortedCatalog(utcMs) {
+        return CITY_CATALOG.map(c => ({
+          city: c,
+          off: getTzOffsetMinutes(utcMs, c.tz),
+        })).sort((a, b) => a.off - b.off || cityName(a.city).localeCompare(cityName(b.city), t().locale));
+      }
+
+      function cityDisplayValue(city, utcMs) {
+        return `${city.flag} ${cityName(city)} (${formatUtcOffset(getTzOffsetMinutes(utcMs, city.tz))})`;
+      }
+
+      function filterCatalog(query, utcMs) {
+        const q = query.trim().toLowerCase();
+        const sorted = getSortedCatalog(utcMs);
+        if (!q) return sorted;
+        return sorted.filter(({ city, off }) => {
+          const tzStr = formatUtcOffset(off).toLowerCase();
+          return city.ru.toLowerCase().includes(q) ||
+            city.en.toLowerCase().includes(q) ||
+            city.countryRu.toLowerCase().includes(q) ||
+            city.countryEn.toLowerCase().includes(q) ||
+            city.tz.toLowerCase().includes(q) ||
+            tzStr.includes(q);
+        });
+      }
+
+      function renderComboDropdown(dropdownEl, query, selectedId, slot) {
+        const utcMs = getCurrentUtcMs();
+        const matches = filterCatalog(query, utcMs);
+        if (matches.length === 0) {
+          dropdownEl.innerHTML = `<div class="px-3 py-2 text-xs text-muted-v">${t().notFound}</div>`;
+        } else {
+          dropdownEl.innerHTML = matches.map(({ city, off }) => {
+            const active = city.id === selectedId;
+            return `<button data-combo-slot="${slot}" data-combo-id="${city.id}" type="button" class="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-left text-xs transition cursor-pointer ${
+              active ? 'bg-sky-500/20 text-bright font-semibold' : 'text-main hover:bg-slate-500/15'
+            }">
+              <span class="flex items-center gap-2 min-w-0">
+                <span>${city.flag}</span>
+                <span class="truncate">${cityName(city)}</span>
+                <span class="text-dim-v truncate hidden sm:inline">${cityCountry(city)}</span>
+              </span>
+              <span class="font-mono text-[11px] text-sky-500 shrink-0">${formatUtcOffset(off)}</span>
+            </button>`;
+          }).join('');
+        }
+        dropdownEl.classList.remove('hidden');
+      }
+
+      function renderStaticTexts() {
+        const tr = t();
+        document.documentElement.lang = state.lang;
+        el.appTitle.textContent = tr.title;
+        el.appSubtitle.textContent = tr.subtitle;
+        el.btnToggleLang.textContent = state.lang.toUpperCase();
+        el.copyBtnLabel.textContent = tr.copy;
+        el.btnMobileCopy.textContent = tr.copyFull;
+        el.labelCity1.textContent = tr.city1Label;
+        el.labelCity2.textContent = tr.city2Label;
+        el.btnSwapCities.title = tr.swapTitle;
+        el.btnSwapCities.setAttribute('aria-label', tr.swapTitle);
+        el.btnPresetMskBali.textContent = tr.presetBtn;
+        el.analogBtnLabel.textContent = tr.analogBtn;
+        el.sliderLabel.textContent = tr.sliderLabel;
+        el.sliderAxisLabels.innerHTML = tr.axis.map(a => `<span>${a}</span>`).join('');
+        el.citySearchInput.placeholder = tr.searchPh;
+        el.combo1Input.placeholder = tr.comboPh;
+        el.combo2Input.placeholder = tr.comboPh;
+        el.legendItems.innerHTML = `
+          <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-gradient-to-r from-indigo-950 to-slate-800 border border-indigo-500/40"></span>${tr.legendNight}</span>
+          <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-gradient-to-r from-amber-500 to-orange-400"></span>${tr.legendTwilight}</span>
+          <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-gradient-to-r from-sky-400 to-blue-500"></span>${tr.legendDay}</span>
+        `;
+        el.tzSourceNote.textContent = tr.tzSource;
+        el.footerCopy.textContent = tr.footerCopy;
+        el.linkPrivacy.textContent = tr.privacy;
+        el.linkCookies.textContent = tr.cookies;
+        el.linkTerms.textContent = tr.terms;
+        el.btnOpenCookiePrefs.textContent = tr.cookiePrefs;
+        el.cookieTitle.textContent = tr.cookieTitle;
+        el.cookieText.innerHTML = state.lang === 'en'
+          ? `We use browser local storage (<code class="text-sky-500">localStorage</code>) to remember your cities, language, theme, and format. No ad trackers. <button data-modal="privacy" type="button" class="legal-link underline text-sky-500 hover:opacity-80 cursor-pointer">${tr.more}</button>.`
+          : `Сайт использует локальное хранилище браузера (<code class="text-sky-500">localStorage</code>), чтобы запоминать города, язык, тему и формат. Рекламных трекеров нет. <button data-modal="privacy" type="button" class="legal-link underline text-sky-500 hover:opacity-80 cursor-pointer">${tr.more}</button>.`;
+        el.btnCookieAcceptAll.textContent = tr.cookieAccept;
+        el.btnCookieNecessary.textContent = tr.cookieNecessary;
+        el.btnCookieCustomize.textContent = tr.cookieCustomize;
+        const bothBtn = document.querySelector('.format-btn[data-format="both"]');
+        const h24Btn = document.querySelector('.format-btn[data-format="24h"]');
+        if (bothBtn) bothBtn.textContent = tr.bothFmt;
+        if (h24Btn) h24Btn.textContent = state.lang === 'en' ? '24h' : '24ч';
+        const stepBtns = [
+          ['btnMinus1h', `−1 ${tr.hShort}`],
+          ['btnMinus15m', `−15 ${tr.mShort}`],
+          ['btnPlus15m', `+15 ${tr.mShort}`],
+          ['btnPlus1h', `+1 ${tr.hShort}`],
+        ];
+        stepBtns.forEach(([id, txt]) => {
+          const b = document.getElementById(id);
+          if (b) b.textContent = txt;
+        });
+      }
+
+      function renderQuickChips(utcMs) {
+        const sorted = getSortedCatalog(utcMs).filter(({ city }) => city.quick || state.cityIds.includes(city.id));
+        el.quickCityChips.innerHTML = sorted.map(({ city, off }) => {
+          const active = state.cityIds.includes(city.id);
+          const offLabel = formatUtcOffset(off);
+          return `<button data-chip-id="${city.id}" type="button" class="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border transition cursor-pointer ${
+            active
+              ? 'bg-sky-500/20 border-sky-500/50 text-bright'
+              : 'app-panel text-muted-v hover:text-bright'
+          }"><span>${city.flag}</span><span>${cityName(city).split(' ')[0]}</span><span class="font-mono text-[10px] ${active ? 'text-sky-500' : 'text-dim-v'}">${offLabel}</span>${active ? '<span class="text-sky-500 text-[10px]">✓</span>' : '<span class="text-dim-v text-[10px]">+</span>'}</button>`;
+        }).join('');
+      }
+
+      function renderFormatControls() {
+        document.querySelectorAll('.format-btn').forEach(btn => {
+          const active = btn.dataset.format === state.format;
+          btn.className = `format-btn px-2.5 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer ${
+            active ? 'bg-sky-500 text-slate-950 font-semibold' : 'text-muted-v hover:text-bright'
+          }`;
+        });
+        el.btnToggleAnalog.className = `inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium border transition cursor-pointer ${
+          state.showAnalog ? 'bg-sky-500/20 border-sky-500/50 text-bright' : 'app-subtle text-muted-v hover:text-bright'
+        }`;
+        el.btnLiveMode.className = `inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-medium border transition cursor-pointer ${
+          state.isLive ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-500' : 'app-subtle text-muted-v hover:text-bright'
+        }`;
+        el.liveDot.className = state.isLive ? 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse' : 'w-2 h-2 rounded-full bg-slate-500';
+        el.liveLabel.textContent = state.isLive ? t().live : t().now;
+      }
+
+      function renderAll() {
+        applyTheme();
+        renderStaticTexts();
+
+        const utcMs = getCurrentUtcMs();
+        const baseCity = getCity(state.baseCityId);
+        const compCity = getCity(state.compareCityId);
+        const baseParts = getLocalParts(utcMs, baseCity.tz);
+
+        if (state.isLive) {
+          state.baseMinutes = baseParts.totalMinutes;
+          state.seconds = baseParts.second;
+          state.dateStr = baseParts.dateKey;
+        }
+
+        // Update combo display values only if not actively focused
+        if (document.activeElement !== el.combo1Input) {
+          el.combo1Input.value = cityDisplayValue(baseCity, utcMs);
+        }
+        if (document.activeElement !== el.combo2Input) {
+          el.combo2Input.value = cityDisplayValue(compCity, utcMs);
+        }
+
+        const off1 = getTzOffsetMinutes(utcMs, baseCity.tz);
+        const off2 = getTzOffsetMinutes(utcMs, compCity.tz);
+        const pairDiff = off2 - off1;
+        el.pairDiffBadge.textContent = pairDiff === 0
+          ? `${t().diffPrefix}0 ${t().hShort}`
+          : `${t().diffPrefix}${formatDiff(pairDiff)}`;
+
+        el.masterSlider.value = String(baseParts.totalMinutes);
+        el.sliderReadout24.textContent = format24(baseParts.hour, baseParts.minute);
+        el.sliderReadout12.textContent = format12(baseParts.hour, baseParts.minute);
+        const basePhase = getDayPhase(baseParts.hour);
+        el.sliderPhaseBadge.innerHTML = `<span>${basePhase.icon}</span><span>${basePhase.label}</span>`;
+        el.sliderPhaseBadge.className = `inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium border ${basePhase.badgeClass}`;
+
+        renderFormatControls();
+        renderQuickChips(utcMs);
+
+        // City cards
+        el.citiesContainer.innerHTML = state.cityIds.map(id => {
+          const city = getCity(id);
+          const lp = getLocalParts(utcMs, city.tz);
+          const diffMin = lp.offsetMin - baseParts.offsetMin;
+          const phase = getDayPhase(lp.hour);
+          const dayTag = getDayDiffLabel(lp.dateKey, baseParts.dateKey);
+          const isBase = city.id === state.baseCityId;
+          const isComp = !isBase && city.id === state.compareCityId;
+          const needlePct = (lp.totalMinutes / 1440) * 100;
+          const isNight = phase.key === 'night';
+
+          let stripCells = '';
+          for (let h = 0; h < 24; h++) {
+            stripCells += `<div class="timeline-cell" style="${getHourCellStyle(h)}">${h % 3 === 0 ? pad2(h) : ''}</div>`;
+          }
+
+          let timeHtml = '';
+          if (state.format === '24h') {
+            timeHtml = `<div class="font-mono text-3xl sm:text-4xl font-bold tracking-tight text-bright">${format24(lp.hour, lp.minute)}</div>`;
+          } else if (state.format === '12h') {
+            timeHtml = `<div class="font-mono text-2xl sm:text-3xl font-bold tracking-tight text-bright">${format12(lp.hour, lp.minute)}</div>`;
+          } else {
+            timeHtml = `
+              <div class="font-mono text-3xl sm:text-4xl font-bold tracking-tight text-bright leading-none">${format24(lp.hour, lp.minute)}</div>
+              <div class="font-mono text-xs text-sky-500 font-medium mt-1">${format12(lp.hour, lp.minute)}</div>
+            `;
+          }
+
+          const analogHtml = state.showAnalog ? buildAnalogClockSvg(lp.hour, lp.minute, lp.second, isNight) : '';
+          const diffColor = diffMin === 0 ? 'text-sky-500' : diffMin > 0 ? 'text-emerald-500' : 'text-amber-500';
+
+          return `
+            <article class="rounded-2xl border p-4 sm:p-5 space-y-3.5 transition-all ${phase.cardClass}" data-city-card="${city.id}">
+              <div class="flex items-start justify-between gap-3">
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <span class="text-lg leading-none">${city.flag}</span>
+                    <h2 class="text-base sm:text-lg font-semibold text-bright truncate">${cityName(city)}</h2>
+                    ${isBase ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-sky-500/20 border border-sky-500/40 text-sky-500">${t().city1Badge}</span>` : ''}
+                    ${isComp ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-indigo-500/20 border border-indigo-500/40 text-indigo-400">${t().city2Badge}</span>` : ''}
+                    ${dayTag ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/20 border border-amber-500/40 text-amber-500">${dayTag}</span>` : ''}
+                  </div>
+                  <div class="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-v">
+                    <span>${cityCountry(city)}</span>
+                    <span class="opacity-50">•</span>
+                    <span class="font-mono">${formatUtcOffset(lp.offsetMin)}</span>
+                    <span class="opacity-50">•</span>
+                    <span class="font-semibold ${diffColor}">${formatDiff(diffMin)}</span>
+                  </div>
+                </div>
+
+                <div class="flex items-center gap-1 shrink-0">
+                  ${!isBase ? `<button data-set-base="${city.id}" type="button" class="px-2 py-1 rounded-lg text-[11px] font-medium app-subtle text-bright hover:opacity-85 cursor-pointer">${t().setBase}</button>` : ''}
+                  ${state.cityIds.length > 1 ? `<button data-remove-city="${city.id}" type="button" title="${t().remove}" class="w-7 h-7 rounded-lg hover:bg-rose-500/20 border border-transparent hover:border-rose-500/40 flex items-center justify-center text-muted-v hover:text-rose-500 cursor-pointer" aria-label="${t().remove} ${cityName(city)}">✕</button>` : ''}
+                </div>
+              </div>
+
+              <div class="flex items-center justify-between gap-4">
+                <div class="min-w-0">
+                  ${timeHtml}
+                  <div class="mt-2 flex items-center gap-2 text-xs text-muted-v">
+                    <span>${lp.dateLabel}</span>
+                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] border ${phase.badgeClass}">
+                      <span>${phase.icon}</span><span>${phase.label}</span>
+                    </span>
+                  </div>
+                </div>
+                ${analogHtml}
+              </div>
+
+              <div class="timeline-strip" data-strip-city="${city.id}" data-offset-diff="${diffMin}">
+                <div class="timeline-grid">${stripCells}</div>
+                <div class="timeline-needle" style="left:${needlePct.toFixed(2)}%;"></div>
+              </div>
+            </article>
+          `;
+        }).join('');
+      }
+
+      function setLiveMode(enabled) {
+        state.isLive = enabled;
+        if (liveTimer) { clearInterval(liveTimer); liveTimer = null; }
+        if (enabled) {
+          state.seconds = new Date().getSeconds();
+          liveTimer = setInterval(() => renderAll(), 1000);
+        } else {
+          state.seconds = 0;
+        }
+        renderAll();
+      }
+
+      function adjustMinutes(delta) {
+        if (state.isLive) setLiveMode(false);
+        let m = state.baseMinutes + delta;
+        let dShift = 0;
+        while (m < 0) { m += 1440; dShift -= 1; }
+        while (m >= 1440) { m -= 1440; dShift += 1; }
+        state.baseMinutes = m;
+        if (dShift !== 0) {
+          const [y, mo, d] = state.dateStr.split('-').map(Number);
+          const dt = new Date(Date.UTC(y, mo - 1, d + dShift));
+          state.dateStr = `${dt.getUTCFullYear()}-${pad2(dt.getUTCMonth() + 1)}-${pad2(dt.getUTCDate())}`;
+        }
+        renderAll();
+      }
+
+      function copySchedule() {
+        const utcMs = getCurrentUtcMs();
+        const baseParts = getLocalParts(utcMs, getCity(state.baseCityId).tz);
+        const lines = state.cityIds.map(id => {
+          const city = getCity(id);
+          const lp = getLocalParts(utcMs, city.tz);
+          const tm = state.format === '12h' ? format12(lp.hour, lp.minute) : format24(lp.hour, lp.minute);
+          const extra = state.format === 'both' ? ` (${format12(lp.hour, lp.minute)})` : '';
+          const day = getDayDiffLabel(lp.dateKey, baseParts.dateKey);
+          return `${city.flag} ${cityName(city)} (${formatUtcOffset(lp.offsetMin)}): ${tm}${extra}${day ? ' [' + day + ']' : ''}`;
+        });
+        const text = `${t().copyHeader}:\n` + lines.join('\n');
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(() => showToast(t().toastCopied)).catch(() => fallbackCopy(text));
+        } else {
+          fallbackCopy(text);
+        }
+      }
+      function fallbackCopy(text) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); showToast(t().toastCopied); }
+        catch (e) { showToast(t().toastCopyFail); }
+        document.body.removeChild(ta);
+      }
+
+      function selectCitySlot(slot, newId) {
+        if (slot === 1) {
+          const utcMs = getCurrentUtcMs();
+          state.baseCityId = newId;
+          const rest = state.cityIds.filter(id => id !== newId && id !== state.compareCityId);
+          state.cityIds = newId === state.compareCityId ? [newId, ...rest] : [newId, state.compareCityId, ...rest];
+          const lp = getLocalParts(utcMs, getCity(newId).tz);
+          state.baseMinutes = lp.totalMinutes;
+          state.dateStr = lp.dateKey;
+          el.combo1Input.blur();
+          el.combo1Dropdown.classList.add('hidden');
+        } else {
+          state.compareCityId = newId;
+          const rest = state.cityIds.filter(id => id !== state.baseCityId && id !== newId);
+          state.cityIds = newId === state.baseCityId ? [state.baseCityId, ...rest] : [state.baseCityId, newId, ...rest];
+          el.combo2Input.blur();
+          el.combo2Dropdown.classList.add('hidden');
+        }
+        savePrefsIfAllowed();
+        renderAll();
+      }
+
+      // Modals
+      function openModal(type) {
+        const en = state.lang === 'en';
+        const tr = t();
+        el.modalOverlay.classList.remove('hidden');
+        el.modalFooter.innerHTML = '';
+
+        if (type === 'privacy') {
+          el.modalTitle.textContent = tr.privacy;
+          el.modalBody.innerHTML = en
+            ? `<p class="font-medium text-bright">Updated December 21, 2026</p>
+               <p><strong>TimeSide</strong> works local-first. We require no signup, collect no name, email, phone, or geolocation, and send no personal data to external servers.</p>
+               <h4 class="font-semibold text-bright pt-2">What is stored locally</h4>
+               <ul class="list-disc pl-5 space-y-1">
+                 <li>Selected cities, language, theme, and clock format in <code class="text-sky-500">localStorage</code> (if consented).</li>
+                 <li>Your cookie banner preference.</li>
+               </ul>
+               <h4 class="font-semibold text-bright pt-2">Your rights</h4>
+               <p>You can revoke consent and erase all locally stored data at any time using the button below.</p>`
+            : `<p class="font-medium text-bright">Редакция от 21 декабря 2026 года</p>
+               <p>Сервис <strong>ВремяРядом</strong> работает локально в браузере (local-first). Регистрация не требуется, имя, почта, телефон и геолокация не собираются.</p>
+               <h4 class="font-semibold text-bright pt-2">Какие данные хранятся</h4>
+               <ul class="list-disc pl-5 space-y-1">
+                 <li>Выбранные города, язык, тема и формат часов в <code class="text-sky-500">localStorage</code> (при согласии).</li>
+                 <li>Ваш выбор в баннере cookies.</li>
+               </ul>
+               <h4 class="font-semibold text-bright pt-2">Ваши права</h4>
+               <p>По принципам GDPR и 152-ФЗ вы можете в любой момент отозвать согласие и удалить все локальные данные кнопкой ниже.</p>`;
+          el.modalFooter.innerHTML = `
+            <button id="btnClearUserData" type="button" class="px-3.5 py-2 rounded-lg text-xs font-medium bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 text-rose-500 cursor-pointer">${tr.clearData}</button>
+            <button id="btnModalOk" type="button" class="px-4 py-2 rounded-lg text-xs font-semibold bg-sky-500 hover:bg-sky-400 text-slate-950 cursor-pointer">${tr.close}</button>
+          `;
+          document.getElementById('btnClearUserData').addEventListener('click', () => {
+            removeStorage(STORAGE_KEY_PREFS);
+            removeStorage(STORAGE_KEY_CONSENT);
+            state.consent = null;
+            showToast(tr.toastDataCleared);
+            closeModal();
+            el.cookieBanner.classList.remove('hidden');
+          });
+          document.getElementById('btnModalOk').addEventListener('click', closeModal);
+        } else if (type === 'cookies') {
+          el.modalTitle.textContent = tr.cookies;
+          el.modalBody.innerHTML = `
+            <p>${en ? 'We do not use advertising or tracking cookies. Browser <code class="text-sky-500">localStorage</code> keys used:' : 'Рекламные и отслеживающие cookies не используются. Ключи <code class="text-sky-500">localStorage</code>:'}</p>
+            <div class="overflow-x-auto">
+              <table class="w-full text-xs text-left border-collapse mt-2">
+                <thead><tr class="border-b border-slate-500/30"><th class="py-2 pr-2">${en ? 'Key' : 'Ключ'}</th><th class="py-2 pr-2">${en ? 'Type' : 'Тип'}</th><th class="py-2">${en ? 'Purpose' : 'Назначение'}</th></tr></thead>
+                <tbody class="divide-y divide-slate-500/20">
+                  <tr><td class="py-2 pr-2 font-mono text-sky-500">vremyaryadom_consent_v1</td><td class="py-2 pr-2">${en ? 'Necessary' : 'Необходимый'}</td><td class="py-2">${en ? 'Stores consent choice' : 'Хранит выбор по cookies'}</td></tr>
+                  <tr><td class="py-2 pr-2 font-mono text-sky-500">vremyaryadom_prefs_v1</td><td class="py-2 pr-2">${en ? 'Functional' : 'Функциональный'}</td><td class="py-2">${en ? 'Cities, language, theme, clock format' : 'Города, язык, тема, формат часов'}</td></tr>
+                </tbody>
+              </table>
+            </div>`;
+          el.modalFooter.innerHTML = `
+            <button id="btnGoCookiePrefs" type="button" class="px-3.5 py-2 rounded-lg text-xs font-medium app-subtle text-bright cursor-pointer">${tr.configCats}</button>
+            <button id="btnModalOk" type="button" class="px-4 py-2 rounded-lg text-xs font-semibold bg-sky-500 hover:bg-sky-400 text-slate-950 cursor-pointer">${tr.ok}</button>
+          `;
+          document.getElementById('btnGoCookiePrefs').addEventListener('click', () => openModal('cookiePrefs'));
+          document.getElementById('btnModalOk').addEventListener('click', closeModal);
+        } else if (type === 'cookiePrefs') {
+          const funcChecked = state.consent ? !!state.consent.functional : true;
+          el.modalTitle.textContent = tr.cookiePrefs;
+          el.modalBody.innerHTML = `
+            <div class="space-y-3">
+              <div class="flex items-start justify-between gap-3 p-3 rounded-xl app-subtle">
+                <div><div class="font-semibold text-bright text-sm">${en ? 'Necessary' : 'Необходимые'}</div><div class="text-xs text-muted-v mt-0.5">${en ? 'Required to remember your consent choice.' : 'Нужны для сохранения самого факта согласия.'}</div></div>
+                <input type="checkbox" checked disabled class="mt-1 accent-sky-500 w-4 h-4" />
+              </div>
+              <label class="flex items-start justify-between gap-3 p-3 rounded-xl app-subtle cursor-pointer">
+                <div><div class="font-semibold text-bright text-sm">${en ? 'UI preferences' : 'Настройки интерфейса'}</div><div class="text-xs text-muted-v mt-0.5">${en ? 'Saves cities, language, theme, and format.' : 'Сохраняют города, язык, тему и формат.'}</div></div>
+                <input id="chkFuncCookies" type="checkbox" ${funcChecked ? 'checked' : ''} class="mt-1 accent-sky-500 w-4 h-4 cursor-pointer" />
+              </label>
+              <div class="flex items-start justify-between gap-3 p-3 rounded-xl app-subtle opacity-60">
+                <div><div class="font-semibold text-bright text-sm">${en ? 'Analytics & Ads' : 'Аналитика и реклама'}</div><div class="text-xs text-muted-v mt-0.5">${en ? 'Not used in this app.' : 'Не используются в приложении.'}</div></div>
+                <input type="checkbox" disabled class="mt-1 w-4 h-4" />
+              </div>
+            </div>`;
+          el.modalFooter.innerHTML = `<button id="btnSaveCookiePrefs" type="button" class="px-4 py-2 rounded-lg text-xs font-semibold bg-sky-500 hover:bg-sky-400 text-slate-950 cursor-pointer">${tr.saveChoice}</button>`;
+          document.getElementById('btnSaveCookiePrefs').addEventListener('click', () => {
+            const functional = document.getElementById('chkFuncCookies').checked;
+            state.consent = { necessary: true, functional, updatedAt: new Date().toISOString() };
+            writeStorage(STORAGE_KEY_CONSENT, state.consent);
+            if (!functional) removeStorage(STORAGE_KEY_PREFS);
+            else savePrefsIfAllowed();
+            el.cookieBanner.classList.add('hidden');
+            showToast(tr.toastCookiesSaved);
+            closeModal();
+          });
+        } else if (type === 'terms') {
+          el.modalTitle.textContent = tr.terms;
+          el.modalBody.innerHTML = en
+            ? `<p><strong>TimeSide</strong> is provided free of charge "as is" for personal and work planning.</p>
+               <p>Calculations rely on your browser's built-in <code class="text-sky-500">Intl.DateTimeFormat</code> IANA database. Verify critical flights or legal deadlines against an official source.</p>`
+            : `<p>Сервис <strong>ВремяРядом</strong> предоставляется бесплатно «как есть» для личного и рабочего планирования.</p>
+               <p>Расчеты строятся на встроенной базе часовых поясов браузера (<code class="text-sky-500">Intl.DateTimeFormat</code> / IANA). Для критичных рейсов и дедлайнов сверяйтесь с официальным источником.</p>`;
+          el.modalFooter.innerHTML = `<button id="btnModalOk" type="button" class="px-4 py-2 rounded-lg text-xs font-semibold bg-sky-500 hover:bg-sky-400 text-slate-950 cursor-pointer">${tr.close}</button>`;
+          document.getElementById('btnModalOk').addEventListener('click', closeModal);
+        } else if (type === 'pwa') {
+          el.modalTitle.textContent = en ? 'Install as App (PWA)' : 'Установка как приложение (PWA)';
+          el.modalBody.innerHTML = en
+            ? `<p>Once hosted on HTTPS (GitHub Pages, Cloudflare Pages, or Netlify), install the app for offline access:</p>
+               <div class="space-y-2 text-xs">
+                 <div class="p-3 rounded-xl app-subtle"><strong class="text-bright">Android (Chrome/Edge):</strong> Menu (⋮) → Install app / Add to Home screen.</div>
+                 <div class="p-3 rounded-xl app-subtle"><strong class="text-bright">iPhone/iPad (Safari):</strong> Share → Add to Home Screen.</div>
+                 <div class="p-3 rounded-xl app-subtle"><strong class="text-bright">Desktop (Chrome/Edge):</strong> Install icon in the address bar → Install.</div>
+               </div>`
+            : `<p>После размещения на бесплатном HTTPS-хостинге (GitHub Pages, Cloudflare Pages, Netlify) сайт можно установить как приложение и открывать офлайн:</p>
+               <div class="space-y-2 text-xs">
+                 <div class="p-3 rounded-xl app-subtle"><strong class="text-bright">Android (Chrome/Edge):</strong> Меню (⋮) → Установить приложение / На главный экран.</div>
+                 <div class="p-3 rounded-xl app-subtle"><strong class="text-bright">iPhone/iPad (Safari):</strong> Поделиться → На экран «Домой».</div>
+                 <div class="p-3 rounded-xl app-subtle"><strong class="text-bright">ПК (Chrome/Edge):</strong> Иконка установки в адресной строке → Установить.</div>
+               </div>`;
+          el.modalFooter.innerHTML = deferredInstallPrompt
+            ? `<button id="btnTriggerInstall" type="button" class="px-4 py-2 rounded-lg text-xs font-semibold bg-emerald-500 hover:bg-emerald-400 text-slate-950 cursor-pointer">${tr.installNow}</button>
+               <button id="btnModalOk" type="button" class="px-4 py-2 rounded-lg text-xs font-medium app-subtle text-bright cursor-pointer">${tr.close}</button>`
+            : `<button id="btnModalOk" type="button" class="px-4 py-2 rounded-lg text-xs font-semibold bg-sky-500 hover:bg-sky-400 text-slate-950 cursor-pointer">${tr.ok}</button>`;
+          if (deferredInstallPrompt) {
+            document.getElementById('btnTriggerInstall').addEventListener('click', async () => {
+              deferredInstallPrompt.prompt();
+              await deferredInstallPrompt.userChoice;
+              deferredInstallPrompt = null;
+              closeModal();
+            });
+          }
+          document.getElementById('btnModalOk').addEventListener('click', closeModal);
+        }
+      }
+
+      function closeModal() { el.modalOverlay.classList.add('hidden'); }
+
+      function updateSearchDropdown(query) {
+        const q = query.trim();
+        if (!q) { el.citySearchDropdown.classList.add('hidden'); return; }
+        const matches = filterCatalog(q, getCurrentUtcMs()).slice(0, 10);
+        if (matches.length === 0) {
+          el.citySearchDropdown.innerHTML = `<div class="px-3 py-2 text-xs text-muted-v">${t().notFound}</div>`;
+        } else {
+          el.citySearchDropdown.innerHTML = matches.map(({ city, off }) => {
+            const added = state.cityIds.includes(city.id);
+            return `<button data-search-add="${city.id}" type="button" class="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-left text-xs hover:bg-slate-500/15 transition cursor-pointer">
+              <span class="flex items-center gap-2 min-w-0"><span>${city.flag}</span><span class="text-bright font-medium truncate">${cityName(city)}</span><span class="font-mono text-[10px] text-sky-500 shrink-0">${formatUtcOffset(off)}</span></span>
+              <span class="${added ? 'text-sky-500' : 'text-emerald-500'} shrink-0">${added ? t().added : t().add}</span>
+            </button>`;
+          }).join('');
+        }
+        el.citySearchDropdown.classList.remove('hidden');
+      }
+
+      // Bindings: Searchable comboboxes
+      function bindCombo(inputEl, dropdownEl, slot) {
+        inputEl.addEventListener('focus', () => {
+          inputEl.select();
+          const selectedId = slot === 1 ? state.baseCityId : state.compareCityId;
+          renderComboDropdown(dropdownEl, '', selectedId, slot);
+        });
+        inputEl.addEventListener('input', () => {
+          const selectedId = slot === 1 ? state.baseCityId : state.compareCityId;
+          renderComboDropdown(dropdownEl, inputEl.value, selectedId, slot);
+        });
+        inputEl.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape') {
+            dropdownEl.classList.add('hidden');
+            inputEl.blur();
+          } else if (e.key === 'Enter') {
+            const first = dropdownEl.querySelector('[data-combo-id]');
+            if (first) {
+              selectCitySlot(slot, first.dataset.comboId);
+            }
+          }
+        });
+        dropdownEl.addEventListener('click', (e) => {
+          const btn = e.target.closest('[data-combo-id]');
+          if (!btn) return;
+          selectCitySlot(slot, btn.dataset.comboId);
+        });
+      }
+      bindCombo(el.combo1Input, el.combo1Dropdown, 1);
+      bindCombo(el.combo2Input, el.combo2Dropdown, 2);
+
+      document.addEventListener('click', (e) => {
+        if (!e.target.closest('#combo1Wrap')) {
+          el.combo1Dropdown.classList.add('hidden');
+          if (document.activeElement !== el.combo1Input) {
+            el.combo1Input.value = cityDisplayValue(getCity(state.baseCityId), getCurrentUtcMs());
+          }
+        }
+        if (!e.target.closest('#combo2Wrap')) {
+          el.combo2Dropdown.classList.add('hidden');
+          if (document.activeElement !== el.combo2Input) {
+            el.combo2Input.value = cityDisplayValue(getCity(state.compareCityId), getCurrentUtcMs());
+          }
+        }
+        if (!e.target.closest('#citySearchInput') && !e.target.closest('#citySearchDropdown')) {
+          el.citySearchDropdown.classList.add('hidden');
+        }
+      });
+
+      el.btnSwapCities.addEventListener('click', () => {
+        if (state.baseCityId === state.compareCityId) return;
+        const utcMs = getCurrentUtcMs();
+        const prevBase = state.baseCityId;
+        const prevComp = state.compareCityId;
+        state.baseCityId = prevComp;
+        state.compareCityId = prevBase;
+        const rest = state.cityIds.filter(id => id !== prevComp && id !== prevBase);
+        state.cityIds = [prevComp, prevBase, ...rest];
+        const lp = getLocalParts(utcMs, getCity(state.baseCityId).tz);
+        state.baseMinutes = lp.totalMinutes;
+        state.dateStr = lp.dateKey;
+        savePrefsIfAllowed();
+        renderAll();
+      });
+
+      el.btnToggleLang.addEventListener('click', () => {
+        state.lang = state.lang === 'ru' ? 'en' : 'ru';
+        savePrefsIfAllowed();
+        renderAll();
+      });
+
+      el.btnToggleTheme.addEventListener('click', () => {
+        state.theme = state.theme === 'dark' ? 'light' : 'dark';
+        savePrefsIfAllowed();
+        renderAll();
+      });
+
+      el.masterSlider.addEventListener('input', (e) => {
+        if (state.isLive) setLiveMode(false);
+        state.baseMinutes = Number(e.target.value);
+        state.seconds = 0;
+        renderAll();
+      });
+
+      document.querySelectorAll('.format-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.format = btn.dataset.format;
+          savePrefsIfAllowed();
+          renderAll();
+        });
+      });
+
+      el.btnToggleAnalog.addEventListener('click', () => {
+        state.showAnalog = !state.showAnalog;
+        savePrefsIfAllowed();
+        renderAll();
+      });
+
+      el.btnLiveMode.addEventListener('click', () => setLiveMode(!state.isLive));
+
+      el.btnPresetMskBali.addEventListener('click', () => {
+        if (state.isLive) setLiveMode(false);
+        const rest = state.cityIds.filter(id => id !== 'moscow' && id !== 'bali');
+        state.cityIds = ['moscow', 'bali', ...rest];
+        state.baseCityId = 'moscow';
+        state.compareCityId = 'bali';
+        state.baseMinutes = 600;
+        state.seconds = 0;
+        savePrefsIfAllowed();
+        renderAll();
+        showToast(t().toastPreset);
+      });
+
+      document.getElementById('btnMinus1h').addEventListener('click', () => adjustMinutes(-60));
+      document.getElementById('btnMinus15m').addEventListener('click', () => adjustMinutes(-15));
+      document.getElementById('btnPlus15m').addEventListener('click', () => adjustMinutes(15));
+      document.getElementById('btnPlus1h').addEventListener('click', () => adjustMinutes(60));
+
+      el.btnCopySchedule.addEventListener('click', copySchedule);
+      el.btnMobileCopy.addEventListener('click', copySchedule);
+      el.btnOpenPwa.addEventListener('click', () => openModal('pwa'));
+
+      el.quickCityChips.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-chip-id]');
+        if (!btn) return;
+        const id = btn.dataset.chipId;
+        if (state.cityIds.includes(id)) {
+          if (state.cityIds.length <= 1) return;
+          state.cityIds = state.cityIds.filter(x => x !== id);
+          if (state.baseCityId === id) state.baseCityId = state.cityIds[0];
+          if (state.compareCityId === id) state.compareCityId = state.cityIds.find(x => x !== state.baseCityId) || state.baseCityId;
+        } else {
+          state.cityIds.push(id);
+        }
+        savePrefsIfAllowed();
+        renderAll();
+      });
+
+      el.citySearchInput.addEventListener('input', (e) => updateSearchDropdown(e.target.value));
+      el.citySearchDropdown.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-search-add]');
+        if (!btn) return;
+        const id = btn.dataset.searchAdd;
+        if (!state.cityIds.includes(id)) {
+          state.cityIds.push(id);
+          savePrefsIfAllowed();
+          renderAll();
+          showToast(`${t().toastAdded}${cityName(getCity(id))}`);
+        }
+        el.citySearchInput.value = '';
+        el.citySearchDropdown.classList.add('hidden');
+      });
+
+      el.citiesContainer.addEventListener('click', (e) => {
+        const baseBtn = e.target.closest('[data-set-base]');
+        if (baseBtn) {
+          selectCitySlot(1, baseBtn.dataset.setBase);
+          return;
+        }
+        const remBtn = e.target.closest('[data-remove-city]');
+        if (remBtn) {
+          const id = remBtn.dataset.removeCity;
+          if (state.cityIds.length <= 1) return;
+          state.cityIds = state.cityIds.filter(x => x !== id);
+          if (state.baseCityId === id) state.baseCityId = state.cityIds[0];
+          if (state.compareCityId === id) state.compareCityId = state.cityIds.find(x => x !== state.baseCityId) || state.baseCityId;
+          savePrefsIfAllowed();
+          renderAll();
+        }
+      });
+
+      let draggingStrip = null;
+      function updateFromStripEvent(strip, clientX) {
+        if (!strip) return;
+        const rect = strip.getBoundingClientRect();
+        const ratio = Math.max(0, Math.min(0.999, (clientX - rect.left) / rect.width));
+        const clickedCityMinutes = Math.floor((ratio * 1440) / 5) * 5;
+        const diffMin = Number(strip.dataset.offsetDiff || 0);
+        let newBase = clickedCityMinutes - diffMin;
+        while (newBase < 0) newBase += 1440;
+        while (newBase >= 1440) newBase -= 1440;
+        if (state.isLive) setLiveMode(false);
+        state.baseMinutes = newBase;
+        renderAll();
+      }
+      el.citiesContainer.addEventListener('pointerdown', (e) => {
+        const strip = e.target.closest('.timeline-strip');
+        if (!strip) return;
+        draggingStrip = strip;
+        updateFromStripEvent(strip, e.clientX);
+      });
+      window.addEventListener('pointermove', (e) => {
+        if (draggingStrip) updateFromStripEvent(draggingStrip, e.clientX);
+      });
+      window.addEventListener('pointerup', () => { draggingStrip = null; });
+
+      document.getElementById('btnCookieAcceptAll').addEventListener('click', () => {
+        state.consent = { necessary: true, functional: true, updatedAt: new Date().toISOString() };
+        writeStorage(STORAGE_KEY_CONSENT, state.consent);
+        savePrefsIfAllowed();
+        el.cookieBanner.classList.add('hidden');
+        showToast(t().toastCookiesAll);
+      });
+      document.getElementById('btnCookieNecessary').addEventListener('click', () => {
+        state.consent = { necessary: true, functional: false, updatedAt: new Date().toISOString() };
+        writeStorage(STORAGE_KEY_CONSENT, state.consent);
+        removeStorage(STORAGE_KEY_PREFS);
+        el.cookieBanner.classList.add('hidden');
+        showToast(t().toastCookiesMin);
+      });
+      document.getElementById('btnCookieCustomize').addEventListener('click', () => openModal('cookiePrefs'));
+      document.getElementById('btnOpenCookiePrefs').addEventListener('click', () => openModal('cookiePrefs'));
+
+      document.addEventListener('click', (e) => {
+        const legal = e.target.closest('.legal-link');
+        if (legal && legal.dataset.modal) openModal(legal.dataset.modal);
+      });
+
+      el.btnModalClose.addEventListener('click', closeModal);
+      el.modalOverlay.addEventListener('click', (e) => { if (e.target === el.modalOverlay) closeModal(); });
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && !el.modalOverlay.classList.contains('hidden')) closeModal();
+      });
+
+      // Init
+      if (!state.consent) el.cookieBanner.classList.remove('hidden');
+      renderAll();
+    })();
+  </script>
+  <script>
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
+  </script>
+</body>
+</html>

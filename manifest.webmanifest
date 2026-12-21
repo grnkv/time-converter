@@ -1,0 +1,26 @@
+{
+  "name": "ВремяРядом — конвертер часовых поясов",
+  "short_name": "ВремяРядом",
+  "description": "Сравнение времени по городам, визуальная шкала день/ночь, ползунок, 24ч, AM/PM и стрелочные часы.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0b1120",
+  "theme_color": "#0f172a",
+  "lang": "ru",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
